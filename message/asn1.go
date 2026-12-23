@@ -176,18 +176,21 @@ func parseBool(bytes []byte) (ret bool, err error) {
 		return
 	}
 
-	// DER demands that "If the encoding represents the boolean value TRUE,
-	// its single contents octet shall have all eight bits set to one."
-	// Thus only 0 and 255 are valid encoded values.
-	switch bytes[0] {
-	case 0:
-		ret = false
-	case 0xff:
-		ret = true
-	default:
-		err = SyntaxError{"invalid boolean: should be 0x00 of 0xFF"}
-	}
-
+	// BER (ITU-T Rec. X.690, clause 8.2.2) encodes a boolean value in a single
+	// contents octet: for FALSE "the octet shall be zero", for TRUE "the octet
+	// shall have any non-zero value, as a sender's option".
+	// https://www.itu.int/rec/T-REC-X.690/en
+	//
+	// Only CER/DER restrict TRUE to "all eight bits set to one" (X.690, clause 11.1),
+	// and RFC 4511 section 5.1 (LDAP) adopts that restriction: "If the value of a
+	// BOOLEAN type is true, the encoding of the value octet is set to hex 'FF'".
+	// https://www.rfc-editor.org/rfc/rfc4511.html#section-5.1
+	//
+	// Some clients don't follow RFC 4511 here: go-ldap encodes TRUE as INTEGER 1
+	// (0x01) for SearchRequest.typesOnly and for the criticality of controls.
+	// Rejecting that drops the whole LDAP message (the client then waits forever
+	// for an answer), so accept every non-zero octet as TRUE.
+	ret = bytes[0] != 0
 	return
 }
 
